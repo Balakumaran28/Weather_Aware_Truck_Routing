@@ -4,7 +4,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | US Origin & Destination input + geocoding | `frontend/src/components/RoutePlannerForm.tsx`, `backend/routing/services/geocoding.py` | `test_geocode_endpoint_success_and_failure`, `RoutePlannerForm.test.tsx` | Verified mocked + live Nominatim US geocoding | Complete |
 | Departure date & time + load weight (lb) + interval (10/25/50 mi) | `frontend/src/components/RoutePlannerForm.tsx`, `backend/routing/serializers.py` | `test_analyze_input_validation`, `RoutePlannerForm.test.tsx` | Verified 400 validation + valid submission | Complete |
-| Generate up to 3 route alternatives | `backend/routing/services/directions.py` | `test_analyze_routes_with_mocked_apis_and_fallback` | Verified mocked + live OSRM corridor routes | Complete |
+| Generate up to 3 route alternatives | `backend/routing/services/directions.py` | `test_directions.py`, `test_analyze_routes_with_mocked_apis_and_fallback` | Verified 3 distinct live Valhalla routes for Denver → Kansas City (604.74 mi, 614.20 mi, 635.53 mi) + 3/2/1/0 & duplicate rejection tests | Complete |
 | Sample weather every 10 / 25 / 50 miles at checkpoint ETA | `backend/routing/services/checkpoints.py` | `test_checkpoint_generation_intervals_and_etas` | Verified 10/25/50 mi intervals and segment sums | Complete |
 | Match weather forecast to checkpoint ETA | `backend/routing/services/weather.py` | `test_weather_timestamp_matching` | Verified ±3h matching and missing fallback | Complete |
 | Exact Wind, Rain, Snow risk thresholds & unit conversions | `backend/routing/services/risk_engine.py`, `frontend/src/lib/riskCalculator.ts` | `test_risk_engine.py`, `riskCalculator.test.ts` | 37 parameterized boundary & conversion tests passed | Complete |

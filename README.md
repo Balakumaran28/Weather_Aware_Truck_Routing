@@ -87,7 +87,7 @@ Conventional navigation engines optimize solely for distance or travel time, ign
 | **Mapping** | Mapbox GL JS (with Mapbox token) + MapLibre GL JS & OpenStreetMap (token-free fallback) |
 | **Backend** | Python 3.10, Django 5.2, Django REST Framework, WhiteNoise, Gunicorn |
 | **Database** | PostgreSQL (production via `DATABASE_URL`) / SQLite (local fallback) |
-| **External APIs** | OSRM / Mapbox Directions, Nominatim / Mapbox Geocoding, Open-Meteo / MET Norway |
+| **External APIs** | Valhalla / OSRM / Mapbox Directions, Nominatim / Mapbox Geocoding, Open-Meteo / MET Norway |
 | **Testing** | Pytest, pytest-django, responses, Vitest, React Testing Library, Playwright |
 
 ---
@@ -234,7 +234,7 @@ npm run dev -- --port 5173 --host 127.0.0.1
 cd backend
 .\.venv\Scripts\pytest.exe -v
 ```
-- **Observed Result**: `46 passed` (wind/rain/snow boundaries, load escalations, unit conversions, checkpoint intervals & ETAs, timestamp matching, lexicographical ranking, `NO TRAVEL` exclusion, input validation, mocked API & fallback behavior).
+- **Observed Result**: `51 passed` (wind/rain/snow boundaries, load escalations, unit conversions, checkpoint intervals & ETAs, timestamp matching, lexicographical ranking, `NO TRAVEL` exclusion, 3/2/1/0 route alternatives & duplicate rejection, input validation, mocked API & fallback behavior).
 
 ### Frontend Unit & Component Tests (Vitest)
 ```powershell
@@ -259,7 +259,7 @@ npm run test:e2e
 
 ## 15. Known Limitations & Future Improvements
 
-- Public OSRM demo servers may return fewer than 3 alternatives on corridors with limited parallel highways; configuring `MAPBOX_ACCESS_TOKEN` enables Mapbox Directions & Vector Tiles.
+- Public routing engines (Valhalla / OSRM) may return fewer than 3 alternatives on corridors with limited parallel highways; RouteGuard deduplicates routes and discloses when fewer than 3 distinct corridors exist. Configuring `MAPBOX_ACCESS_TOKEN` enables Mapbox Directions & Vector Tiles.
 - Future enhancements include live weigh-station/bridge clearance overlays, multi-stop HOS (Hours of Service) rest-break scheduling, and persistent user fleet profiles.
 
 ---

@@ -118,6 +118,7 @@ export interface RouteAnalysisResponse {
     forecast_fetched_at_iso: string | null
     unique_grid_cells: number
     route_count: number
+    route_availability_note?: string | null
   }
 }
 

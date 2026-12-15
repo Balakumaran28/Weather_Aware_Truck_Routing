@@ -67,6 +67,11 @@ def test_geocode_endpoint_success_and_failure():
 @pytest.mark.django_db
 def test_analyze_routes_with_mocked_apis_and_fallback():
     responses.add(
+        responses.POST,
+        "https://valhalla1.openstreetmap.de/route",
+        status=503,
+    )
+    responses.add(
         responses.GET,
         "https://router.project-osrm.org/route/v1/driving/-104.9903,39.7392;-94.5786,39.0997",
         json={

@@ -320,5 +320,10 @@ def run_route_analysis(
             "forecast_fetched_at_iso": latest_fetch_iso,
             "unique_grid_cells": len(forecasts),
             "route_count": len(analyzed_routes),
+            "route_availability_note": (
+                None
+                if len(analyzed_routes) >= 3
+                else f"Only {len(analyzed_routes)} genuinely distinct route alternative(s) were available from the routing provider for this corridor."
+            ),
         },
     }

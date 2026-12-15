@@ -46,6 +46,11 @@ export function RouteComparisonPanel({
               </span>
             </div>
             <p className="text-sm font-medium">{analysis.recommendation_explanation}</p>
+            {analysis.metadata.route_availability_note && (
+              <p className="text-xs font-medium text-[#B45309]">
+                {analysis.metadata.route_availability_note}
+              </p>
+            )}
           </div>
         </div>
       </div>
