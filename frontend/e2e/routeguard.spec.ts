@@ -1,0 +1,235 @@
+import { expect, test } from '@playwright/test'
+
+const MOCK_ANALYSIS = {
+  origin: { label: 'Denver, CO', lat: 39.7392, lon: -104.9903 },
+  destination: { label: 'Kansas City, MO', lat: 39.0997, lon: -94.5786 },
+  departure_iso: '2026-12-15T12:00:00+00:00',
+  load_weight_lb: 35000,
+  checkpoint_interval_miles: 25,
+  recommended_route_id: 'route-2',
+  no_safe_route: false,
+  recommendation_explanation:
+    'Route 2 is recommended with 0.0 SEVERE miles, 0.0 HIGH miles, average risk score 1.35/5.00, and 560 min estimated travel time.',
+  routes: [
+    {
+      id: 'route-1',
+      name: 'Route 1',
+      provider: 'osrm',
+      distance_miles: 604.0,
+      duration_seconds: 32400,
+      duration_minutes: 540,
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [-104.9903, 39.7392],
+          [-99.8, 39.4],
+          [-94.5786, 39.0997],
+        ],
+      },
+      checkpoint_count: 2,
+      severe_miles: 302.0,
+      high_miles: 0.0,
+      moderate_miles: 302.0,
+      low_miles: 0.0,
+      no_travel_miles: 0.0,
+      unknown_miles: 0.0,
+      no_travel_checkpoints: 0,
+      unknown_checkpoints: 0,
+      average_risk_score: 3.0,
+      has_incomplete_weather: false,
+      is_verified_safe: true,
+      weather_completeness_pct: 100.0,
+      is_recommended: false,
+      safety_rank: 2,
+      checkpoints: [
+        {
+          index: 0,
+          lat: 39.7392,
+          lon: -104.9903,
+          grid_key: '39.80,-105.00',
+          mile_marker: 0.0,
+          segment_miles: 302.0,
+          eta_iso: '2026-12-15T12:00:00+00:00',
+          hours_from_departure: 0.0,
+          wind_mph: 42.0,
+          rain_in_hr: 0.05,
+          snow_in_hr: 2.1,
+          temperature_f: 28.0,
+          condition: 'Snow',
+          wind_risk: 'HIGH',
+          rain_risk: 'LOW',
+          snow_risk: 'SEVERE',
+          combined_risk: 'SEVERE',
+          risk_score: 4,
+          load_escalated: false,
+          has_missing_data: false,
+          reasons: ['Snow 2.0-3.0 in/hr classified as SEVERE'],
+        },
+        {
+          index: 1,
+          lat: 39.0997,
+          lon: -94.5786,
+          grid_key: '39.00,-94.60',
+          mile_marker: 604.0,
+          segment_miles: 302.0,
+          eta_iso: '2026-12-15T21:00:00+00:00',
+          hours_from_departure: 9.0,
+          wind_mph: 26.0,
+          rain_in_hr: 0.0,
+          snow_in_hr: 0.0,
+          temperature_f: 38.0,
+          condition: 'Windy',
+          wind_risk: 'MODERATE',
+          rain_risk: 'LOW',
+          snow_risk: 'LOW',
+          combined_risk: 'MODERATE',
+          risk_score: 2,
+          load_escalated: false,
+          has_missing_data: false,
+          reasons: ['Wind 25-34 mph classified as MODERATE'],
+        },
+      ],
+    },
+    {
+      id: 'route-2',
+      name: 'Route 2',
+      provider: 'osrm',
+      distance_miles: 640.0,
+      duration_seconds: 33600,
+      duration_minutes: 560,
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [-104.9903, 39.7392],
+          [-99.8, 38.5],
+          [-94.5786, 39.0997],
+        ],
+      },
+      checkpoint_count: 2,
+      severe_miles: 0.0,
+      high_miles: 0.0,
+      moderate_miles: 320.0,
+      low_miles: 320.0,
+      no_travel_miles: 0.0,
+      unknown_miles: 0.0,
+      no_travel_checkpoints: 0,
+      unknown_checkpoints: 0,
+      average_risk_score: 1.5,
+      has_incomplete_weather: false,
+      is_verified_safe: true,
+      weather_completeness_pct: 100.0,
+      is_recommended: true,
+      safety_rank: 1,
+      checkpoints: [
+        {
+          index: 0,
+          lat: 39.7392,
+          lon: -104.9903,
+          grid_key: '39.80,-105.00',
+          mile_marker: 0.0,
+          segment_miles: 320.0,
+          eta_iso: '2026-12-15T12:00:00+00:00',
+          hours_from_departure: 0.0,
+          wind_mph: 18.0,
+          rain_in_hr: 0.0,
+          snow_in_hr: 0.0,
+          temperature_f: 44.0,
+          condition: 'Clear',
+          wind_risk: 'LOW',
+          rain_risk: 'LOW',
+          snow_risk: 'LOW',
+          combined_risk: 'LOW',
+          risk_score: 1,
+          load_escalated: false,
+          has_missing_data: false,
+          reasons: [],
+        },
+        {
+          index: 1,
+          lat: 39.0997,
+          lon: -94.5786,
+          grid_key: '39.00,-94.60',
+          mile_marker: 640.0,
+          segment_miles: 320.0,
+          eta_iso: '2026-12-15T21:20:00+00:00',
+          hours_from_departure: 9.33,
+          wind_mph: 27.0,
+          rain_in_hr: 0.02,
+          snow_in_hr: 0.0,
+          temperature_f: 41.0,
+          condition: 'Windy',
+          wind_risk: 'MODERATE',
+          rain_risk: 'LOW',
+          snow_risk: 'LOW',
+          combined_risk: 'MODERATE',
+          risk_score: 2,
+          load_escalated: false,
+          has_missing_data: false,
+          reasons: ['Wind 25-34 mph classified as MODERATE'],
+        },
+      ],
+    },
+  ],
+  alerts: [
+    {
+      route_id: 'route-1',
+      route_name: 'Route 1',
+      checkpoint_index: 0,
+      mile_marker: 0.0,
+      eta_iso: '2026-12-15T12:00:00+00:00',
+      risk: 'SEVERE',
+      wind_mph: 42.0,
+      rain_in_hr: 0.05,
+      snow_in_hr: 2.1,
+      message: 'Snow 2.0-3.0 in/hr classified as SEVERE',
+    },
+  ],
+  corridor_forecast_grid: [
+    {
+      grid_key: '39.80,-105.00',
+      lat: 39.8,
+      lon: -105.0,
+      provider: 'met.no',
+      hours: Array.from({ length: 49 }, (_, i) => ({
+        offset_hour: i,
+        time_iso: '2026-12-15T12:00:00+00:00',
+        wind_mph: 18 + (i % 10),
+        rain_in_hr: 0.0,
+        snow_in_hr: 0.0,
+        temperature_f: 44,
+        condition: 'Clear',
+      })),
+    },
+  ],
+  metadata: {
+    weather_providers: ['met.no'],
+    forecast_fetched_at_iso: '2026-12-15T12:00:00+00:00',
+    unique_grid_cells: 1,
+    route_count: 2,
+  },
+}
+
+test('complete route analysis workflow in RouteGuard', async ({ page }) => {
+  await page.route('**/api/routes/analyze/', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(MOCK_ANALYSIS),
+    })
+  })
+
+  await page.goto('/')
+  await expect(page.getByText('RouteGuard')).toBeVisible()
+  await page.getByRole('button', { name: /Analyze Safest Routes/i }).click()
+
+  await expect(page.getByText('Recommended Route')).toBeVisible()
+  await expect(page.getByText(/Route 2 is recommended/i)).toBeVisible()
+  await expect(page.getByTestId('route-map-canvas')).toBeVisible()
+  await expect(page.getByText('Checkpoint Inspector (Route 2)')).toBeVisible()
+
+  await page.getByRole('tab', { name: /Weather Alerts/i }).click()
+  await expect(page.getByText(/Snow 2.0-3.0 in\/hr classified as SEVERE/i)).toBeVisible()
+
+  await page.getByRole('tab', { name: /Load What-If Simulator/i }).click()
+  await expect(page.getByText(/Load Weight What-If Simulator/i)).toBeVisible()
+})
