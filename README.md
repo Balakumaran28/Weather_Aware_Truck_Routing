@@ -1,6 +1,6 @@
 # RouteGuard — Smarter Routes. Safer Journeys.
 
-Enterprise weather-aware truck routing and fleet dispatch safety platform built with **React**, **TypeScript**, **Tailwind CSS**, **Mapbox GL JS / MapLibre GL**, **Django**, **Django REST Framework**, and **PostgreSQL**.
+Enterprise weather-aware truck routing and fleet dispatch safety platform built with **React**, **TypeScript**, **Tailwind CSS**, **Mapbox GL JS / MapLibre GL**, **Django**, **Django REST Framework**, and **SQLite**.
 
 ---
 
@@ -86,7 +86,7 @@ Conventional navigation engines optimize solely for distance or travel time, ign
 | **Frontend** | React 19, TypeScript, Vite, Tailwind CSS v4, Radix UI, Lucide Icons, Recharts, jsPDF |
 | **Mapping** | Mapbox GL JS (with Mapbox token) + MapLibre GL JS & OpenStreetMap (token-free fallback) |
 | **Backend** | Python 3.12 (Vercel Python Functions), Django 5.2, Django REST Framework, WhiteNoise |
-| **Database** | Supabase PostgreSQL (production via `DATABASE_URL`) / SQLite (local `DEBUG=True` only) |
+| **Database** | SQLite (`db.sqlite3` locally; ephemeral `/tmp/routeguard.sqlite3` on Vercel) |
 | **External APIs** | Valhalla / OSRM / Mapbox Directions, Nominatim / Mapbox Geocoding, Open-Meteo / MET Norway |
 | **Testing** | Pytest, pytest-django, responses, Vitest, React Testing Library, Playwright |
 
@@ -102,7 +102,7 @@ flowchart LR
     API --> DIR[Directions Service: Mapbox / OSRM]
     API --> WX[Weather Service: Open-Meteo / MET Norway]
     API --> RE[Risk Engine & Lexicographical Ranker]
-    API --> DB[(PostgreSQL / SQLite)]
+    API --> DB[(SQLite: Local / Ephemeral Vercel /tmp)]
 ```
 
 ---
@@ -200,14 +200,14 @@ Weather_Aware_Truck_Routing/
 ### Prerequisites
 - Python `3.10+`
 - Node.js `20+` and npm
-- PostgreSQL (optional locally; SQLite fallback is used if `DATABASE_URL` is unset)
+- No external database server required (uses SQLite)
 
 ### Environment Variables
 Copy `.env.example` to `.env` in the repository root and configure:
 - `DJANGO_SECRET_KEY`: Random secret key
 - `DJANGO_DEBUG`: `True` for local development, `False` in production
-- `DATABASE_URL`: PostgreSQL connection string (e.g., `postgres://user:pass@localhost:5432/routeguard`)
-- `MAPBOX_ACCESS_TOKEN` / `VITE_MAPBOX_ACCESS_TOKEN`: Optional Mapbox token (OSRM/Nominatim/MapLibre+OSM fallback works with no token)
+- `DJANGO_ALLOWED_HOSTS`: Comma-separated allowed hostnames (`localhost,127.0.0.1` locally; `<your-backend>.vercel.app` in production)
+- `MAPBOX_ACCESS_TOKEN` / `VITE_MAPBOX_ACCESS_TOKEN`: Optional Mapbox token (Valhalla/OSRM/Nominatim/MapLibre+OSM fallback works with no token)
 
 ### Backend Setup & Startup
 ```powershell
@@ -233,7 +233,7 @@ npm run dev -- --port 5173 --host 127.0.0.1
 cd backend
 .\.venv\Scripts\pytest.exe -v
 ```
-- **Observed Result**: `55 passed` (wind/rain/snow boundaries, load escalations, unit conversions, checkpoint intervals & ETAs, timestamp matching, lexicographical ranking, `NO TRAVEL` exclusion, 3/2/1/0 route alternatives & duplicate rejection, Vercel WSGI/config/requirements/health DB checks, input validation, mocked API & fallback behavior).
+- **Observed Result**: `56 passed` (wind/rain/snow boundaries, load escalations, unit conversions, checkpoint intervals & ETAs, timestamp matching, lexicographical ranking, `NO TRAVEL` exclusion, 3/2/1/0 route alternatives & duplicate rejection, Vercel WSGI/config/requirements/SQLite health & ephemeral DB checks, input validation, mocked API & fallback behavior).
 
 ### Frontend Unit & Component Tests (Vitest)
 ```powershell
@@ -251,20 +251,14 @@ npm run test:e2e
 
 ---
 
-## 14. Vercel + Supabase Deployment Guide
+## 14. Vercel SQLite-Only Deployment Guide
 
-RouteGuard uses a **Vercel-only** zero-cost hosting architecture with **two Vercel projects** connected to the same GitHub repository (`Balakumaran28/Weather_Aware_Truck_Routing`) and your existing **Supabase PostgreSQL** database.
+RouteGuard uses a **Vercel-only** zero-cost hosting architecture with **two Vercel projects** connected to the same GitHub repository (`Balakumaran28/Weather_Aware_Truck_Routing`) and **SQLite only** (no external database service).
 
-### 1. Supabase Database Configuration
-1. Open your existing **Supabase** project dashboard.
-2. Navigate to **Connect** (or **Project Settings → Database → Connection String**).
-3. Select the **Transaction Pooler** (port `6543`, recommended for serverless functions) and copy the URI:
-   `postgresql://postgres.<project-ref>:<db-password>@aws-0-<region>.pooler.supabase.com:6543/postgres?sslmode=require`
-4. Run Django migrations against Supabase once from your local machine before or right after deploying:
-   ```powershell
-   $env:DATABASE_URL="postgresql://postgres.<project-ref>:<db-password>@aws-0-<region>.pooler.supabase.com:6543/postgres?sslmode=require"
-   backend\.venv\Scripts\python.exe backend\manage.py migrate
-   ```
+### 1. Ephemeral SQLite Behavior on Vercel
+- **Local Development**: Django uses `backend/db.sqlite3`.
+- **Vercel Serverless (`VERCEL=1`)**: Because `/var/task` is read-only on Vercel, Django automatically points SQLite to `/tmp/routeguard.sqlite3`.
+- **Important Persistence Notice**: All core RouteGuard features (geocoding, 3-route generation, weather retrieval, risk calculations, recommendations, 0–48h forecast grid, alerts, what-if simulator, and PDF export) are **100% stateless** and work without persistent database writes. However, `/tmp/routeguard.sqlite3` is **ephemeral and per-instance** — route-analysis audit history (`RouteAnalysisRecord` / `/api/routes/recent/`) is **not persistent** across cold starts or concurrent Vercel instances.
 
 ### 2. Backend Vercel Project (`routeguard-backend`)
 1. In the **Vercel Dashboard**, click **Add New → Project** and import `Balakumaran28/Weather_Aware_Truck_Routing`.
@@ -274,7 +268,6 @@ RouteGuard uses a **Vercel-only** zero-cost hosting architecture with **two Verc
    - `DJANGO_SECRET_KEY`: Strong random secret string
    - `DJANGO_DEBUG`: `False`
    - `DJANGO_ALLOWED_HOSTS`: `<your-backend>.vercel.app`
-   - `DATABASE_URL`: Supabase Transaction Pooler URI (`?sslmode=require`)
    - `CORS_ALLOWED_ORIGINS`: `https://<your-frontend>.vercel.app` (update after deploying frontend)
    - `CSRF_TRUSTED_ORIGINS`: `https://<your-frontend>.vercel.app,https://<your-backend>.vercel.app`
    - `REQUEST_TIMEOUT_SECONDS`: `6`
@@ -295,21 +288,20 @@ RouteGuard uses a **Vercel-only** zero-cost hosting architecture with **two Verc
 ### 4. Testing Deployed Endpoints
 ```bash
 curl https://<your-backend>.vercel.app/api/health/
-# Expected: {"status":"ok","service":"routeguard-api","database":"connected"}
+# Expected: {"status":"ok","service":"routeguard-api","database":"sqlite-ephemeral","persistence":"ephemeral"}
 
 curl "https://<your-backend>.vercel.app/api/geocode/?q=Denver"
 ```
 
 ### 5. Known Vercel Hobby Limitations
 - **Execution Timeout**: Vercel Hobby functions have a `10s` default execution limit (configurable up to `60s` with Fluid Compute). External API timeouts are tuned to `6s`, and the frontend automatically retries once on `502/503/504` cold starts.
-- **Ephemeral Filesystem & Per-Instance Cache**: `LocMemCache` is per-warm-container and does not persist across cold starts; SQLite is disabled in production (`DJANGO_DEBUG=False`).
-- **Bundle Size**: Backend `requirements.txt` is kept minimal (`~16` pure-Python/wheel packages) to stay well under Vercel's serverless bundle limit.
+- **Ephemeral Filesystem & Per-Instance Cache**: `/tmp/routeguard.sqlite3` and `LocMemCache` are per-container and do not persist across cold starts.
+- **Bundle Size**: Backend `requirements.txt` contains `14` pure-Python/wheel packages to stay well under Vercel's serverless bundle limit.
 
 ### 6. Troubleshooting Common Deployment Failures
-- **`500` or `ImproperlyConfigured` on backend**: Verify `DATABASE_URL` and `DJANGO_SECRET_KEY` are set and `DJANGO_DEBUG=False`.
-- **`DisallowedHost` (`400`)**: Add the exact `.vercel.app` domain (without `https://`) to `DJANGO_ALLOWED_HOSTS`.
+- **`500` or `400 DisallowedHost` on backend**: Verify `DJANGO_SECRET_KEY` is set, `DJANGO_DEBUG=False`, and `DJANGO_ALLOWED_HOSTS` contains your exact `.vercel.app` domain (without `https://`).
 - **CORS blocked in browser**: Ensure `CORS_ALLOWED_ORIGINS` includes `https://<your-frontend>.vercel.app` with no trailing slash.
-- **`503` on `/api/health/`**: Verify Supabase Transaction Pooler URL, password, and `?sslmode=require`.
+- **`504` Gateway Timeout**: Retry once (cold start) or enable Fluid Compute in Vercel project settings.
 
 ## 15. Known Limitations & Future Improvements
 

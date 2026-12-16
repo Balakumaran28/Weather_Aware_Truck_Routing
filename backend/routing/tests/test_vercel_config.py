@@ -30,23 +30,33 @@ def test_requirements_txt_contains_all_runtime_packages():
         "django==",
         "djangorestframework==",
         "django-cors-headers==",
-        "dj-database-url==",
-        "psycopg2-binary==",
         "python-dotenv==",
         "requests==",
         "whitenoise==",
     ):
         assert pkg in reqs
+    assert "psycopg2-binary" not in reqs
+    assert "dj-database-url" not in reqs
 
 
 @pytest.mark.django_db
-def test_health_endpoint_reports_database_status():
+def test_health_endpoint_reports_sqlite_status():
     client = APIClient()
     ok_resp = client.get("/api/health/")
     assert ok_resp.status_code == 200
-    assert ok_resp.json()["database"] == "connected"
+    assert ok_resp.json()["database"] == "sqlite-local"
+    assert ok_resp.json()["persistence"] == "local"
 
     with patch("routing.views.connection.ensure_connection", side_effect=DatabaseError("down")):
         err_resp = client.get("/api/health/")
     assert err_resp.status_code == 503
     assert err_resp.json()["database"] == "unavailable"
+
+
+@pytest.mark.django_db
+def test_recent_analyses_handles_ephemeral_db_errors():
+    client = APIClient()
+    with patch("routing.views.RouteAnalysisRecord.objects.all", side_effect=DatabaseError("no table")):
+        resp = client.get("/api/routes/recent/")
+    assert resp.status_code == 200
+    assert resp.json() == {"results": []}

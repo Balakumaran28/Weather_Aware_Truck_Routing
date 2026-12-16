@@ -1,4 +1,5 @@
 import logging
+from django.conf import settings
 from django.db import DatabaseError, connection
 from rest_framework import status
 from rest_framework.decorators import api_view
@@ -16,7 +17,7 @@ logger = logging.getLogger(__name__)
 def health_check(request):
     try:
         connection.ensure_connection()
-        db_status = "connected"
+        db_status = "sqlite-ephemeral" if settings.IS_VERCEL else "sqlite-local"
         code = status.HTTP_200_OK
         overall = "ok"
     except DatabaseError:
@@ -25,7 +26,12 @@ def health_check(request):
         code = status.HTTP_503_SERVICE_UNAVAILABLE
         overall = "degraded"
     return Response(
-        {"status": overall, "service": "routeguard-api", "database": db_status},
+        {
+            "status": overall,
+            "service": "routeguard-api",
+            "database": db_status,
+            "persistence": "ephemeral" if settings.IS_VERCEL else "local",
+        },
         status=code,
     )
 
@@ -86,19 +92,22 @@ def analyze_routes(request):
 
 @api_view(["GET"])
 def recent_analyses(request):
-    records = RouteAnalysisRecord.objects.all()[:10]
-    items = [
-        {
-            "id": r.id,
-            "origin": r.origin_query,
-            "destination": r.destination_query,
-            "departure_datetime": r.departure_datetime.isoformat(),
-            "load_weight_lb": r.load_weight_lb,
-            "checkpoint_interval_miles": r.checkpoint_interval_miles,
-            "recommended_route_id": r.recommended_route_id,
-            "no_safe_route": r.no_safe_route,
-            "created_at": r.created_at.isoformat(),
-        }
-        for r in records
-    ]
+    try:
+        records = RouteAnalysisRecord.objects.all()[:10]
+        items = [
+            {
+                "id": r.id,
+                "origin": r.origin_query,
+                "destination": r.destination_query,
+                "departure_datetime": r.departure_datetime.isoformat(),
+                "load_weight_lb": r.load_weight_lb,
+                "checkpoint_interval_miles": r.checkpoint_interval_miles,
+                "recommended_route_id": r.recommended_route_id,
+                "no_safe_route": r.no_safe_route,
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in records
+        ]
+    except DatabaseError:
+        items = []
     return Response({"results": items}, status=status.HTTP_200_OK)
