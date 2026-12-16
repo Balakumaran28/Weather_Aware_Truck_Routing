@@ -85,8 +85,8 @@ Conventional navigation engines optimize solely for distance or travel time, ign
 | :--- | :--- |
 | **Frontend** | React 19, TypeScript, Vite, Tailwind CSS v4, Radix UI, Lucide Icons, Recharts, jsPDF |
 | **Mapping** | Mapbox GL JS (with Mapbox token) + MapLibre GL JS & OpenStreetMap (token-free fallback) |
-| **Backend** | Python 3.10, Django 5.2, Django REST Framework, WhiteNoise, Gunicorn |
-| **Database** | PostgreSQL (production via `DATABASE_URL`) / SQLite (local fallback) |
+| **Backend** | Python 3.12 (Vercel Python Functions), Django 5.2, Django REST Framework, WhiteNoise |
+| **Database** | Supabase PostgreSQL (production via `DATABASE_URL`) / SQLite (local `DEBUG=True` only) |
 | **External APIs** | Valhalla / OSRM / Mapbox Directions, Nominatim / Mapbox Geocoding, Open-Meteo / MET Norway |
 | **Testing** | Pytest, pytest-django, responses, Vitest, React Testing Library, Playwright |
 
@@ -120,10 +120,10 @@ Weather_Aware_Truck_Routing/
 │   │   ├── serializers.py
 │   │   ├── urls.py
 │   │   └── views.py
-│   ├── build.sh
 │   ├── manage.py
 │   ├── pytest.ini
-│   └── requirements.txt
+│   ├── requirements.txt
+│   └── vercel.json
 ├── frontend/
 │   ├── e2e/                 # Playwright end-to-end tests
 │   ├── src/
@@ -140,7 +140,6 @@ Weather_Aware_Truck_Routing/
 │   └── requirements-traceability.md
 ├── .env.example
 ├── .gitignore
-├── render.yaml
 └── README.md
 ```
 
@@ -234,7 +233,7 @@ npm run dev -- --port 5173 --host 127.0.0.1
 cd backend
 .\.venv\Scripts\pytest.exe -v
 ```
-- **Observed Result**: `51 passed` (wind/rain/snow boundaries, load escalations, unit conversions, checkpoint intervals & ETAs, timestamp matching, lexicographical ranking, `NO TRAVEL` exclusion, 3/2/1/0 route alternatives & duplicate rejection, input validation, mocked API & fallback behavior).
+- **Observed Result**: `55 passed` (wind/rain/snow boundaries, load escalations, unit conversions, checkpoint intervals & ETAs, timestamp matching, lexicographical ranking, `NO TRAVEL` exclusion, 3/2/1/0 route alternatives & duplicate rejection, Vercel WSGI/config/requirements/health DB checks, input validation, mocked API & fallback behavior).
 
 ### Frontend Unit & Component Tests (Vitest)
 ```powershell
@@ -252,10 +251,65 @@ npm run test:e2e
 
 ---
 
-## 14. Deployment
+## 14. Vercel + Supabase Deployment Guide
 
-- **Backend (Render)**: Configured via `render.yaml` and `backend/build.sh` using Gunicorn, WhiteNoise static asset serving, `DJANGO_DEBUG=False`, HTTPS proxy headers, and managed PostgreSQL.
-- **Frontend (Vercel)**: Configured via `frontend/vercel.json` with SPA routing and `VITE_API_BASE_URL` pointing to the deployed Render API URL.
+RouteGuard uses a **Vercel-only** zero-cost hosting architecture with **two Vercel projects** connected to the same GitHub repository (`Balakumaran28/Weather_Aware_Truck_Routing`) and your existing **Supabase PostgreSQL** database.
+
+### 1. Supabase Database Configuration
+1. Open your existing **Supabase** project dashboard.
+2. Navigate to **Connect** (or **Project Settings → Database → Connection String**).
+3. Select the **Transaction Pooler** (port `6543`, recommended for serverless functions) and copy the URI:
+   `postgresql://postgres.<project-ref>:<db-password>@aws-0-<region>.pooler.supabase.com:6543/postgres?sslmode=require`
+4. Run Django migrations against Supabase once from your local machine before or right after deploying:
+   ```powershell
+   $env:DATABASE_URL="postgresql://postgres.<project-ref>:<db-password>@aws-0-<region>.pooler.supabase.com:6543/postgres?sslmode=require"
+   backend\.venv\Scripts\python.exe backend\manage.py migrate
+   ```
+
+### 2. Backend Vercel Project (`routeguard-backend`)
+1. In the **Vercel Dashboard**, click **Add New → Project** and import `Balakumaran28/Weather_Aware_Truck_Routing`.
+2. Set **Root Directory** to `backend`.
+3. Leave **Framework Preset** as `Other` (uses `backend/vercel.json` with `@vercel/python` and `routeguard/wsgi.py`).
+4. Add the following **Environment Variables**:
+   - `DJANGO_SECRET_KEY`: Strong random secret string
+   - `DJANGO_DEBUG`: `False`
+   - `DJANGO_ALLOWED_HOSTS`: `<your-backend>.vercel.app`
+   - `DATABASE_URL`: Supabase Transaction Pooler URI (`?sslmode=require`)
+   - `CORS_ALLOWED_ORIGINS`: `https://<your-frontend>.vercel.app` (update after deploying frontend)
+   - `CSRF_TRUSTED_ORIGINS`: `https://<your-frontend>.vercel.app,https://<your-backend>.vercel.app`
+   - `REQUEST_TIMEOUT_SECONDS`: `6`
+   - `MAPBOX_ACCESS_TOKEN`: Optional
+5. Deploy and note the backend URL (e.g., `https://routeguard-api.vercel.app`).
+
+### 3. Frontend Vercel Project (`routeguard-frontend`)
+1. Click **Add New → Project** again and import the same GitHub repository.
+2. Set **Root Directory** to `frontend`.
+3. **Framework Preset**: `Vite`
+4. **Build Command**: `npm run build`
+5. **Output Directory**: `dist`
+6. Add **Environment Variables**:
+   - `VITE_API_BASE_URL`: `https://<your-backend>.vercel.app/api`
+   - `VITE_MAPBOX_ACCESS_TOKEN`: Optional
+7. Deploy, then update `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` on the backend Vercel project with your exact frontend `.vercel.app` URL and redeploy the backend.
+
+### 4. Testing Deployed Endpoints
+```bash
+curl https://<your-backend>.vercel.app/api/health/
+# Expected: {"status":"ok","service":"routeguard-api","database":"connected"}
+
+curl "https://<your-backend>.vercel.app/api/geocode/?q=Denver"
+```
+
+### 5. Known Vercel Hobby Limitations
+- **Execution Timeout**: Vercel Hobby functions have a `10s` default execution limit (configurable up to `60s` with Fluid Compute). External API timeouts are tuned to `6s`, and the frontend automatically retries once on `502/503/504` cold starts.
+- **Ephemeral Filesystem & Per-Instance Cache**: `LocMemCache` is per-warm-container and does not persist across cold starts; SQLite is disabled in production (`DJANGO_DEBUG=False`).
+- **Bundle Size**: Backend `requirements.txt` is kept minimal (`~16` pure-Python/wheel packages) to stay well under Vercel's serverless bundle limit.
+
+### 6. Troubleshooting Common Deployment Failures
+- **`500` or `ImproperlyConfigured` on backend**: Verify `DATABASE_URL` and `DJANGO_SECRET_KEY` are set and `DJANGO_DEBUG=False`.
+- **`DisallowedHost` (`400`)**: Add the exact `.vercel.app` domain (without `https://`) to `DJANGO_ALLOWED_HOSTS`.
+- **CORS blocked in browser**: Ensure `CORS_ALLOWED_ORIGINS` includes `https://<your-frontend>.vercel.app` with no trailing slash.
+- **`503` on `/api/health/`**: Verify Supabase Transaction Pooler URL, password, and `?sslmode=require`.
 
 ## 15. Known Limitations & Future Improvements
 

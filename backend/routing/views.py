@@ -1,4 +1,5 @@
 import logging
+from django.db import DatabaseError, connection
 from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -13,7 +14,20 @@ logger = logging.getLogger(__name__)
 
 @api_view(["GET"])
 def health_check(request):
-    return Response({"status": "ok", "service": "routeguard-api"}, status=status.HTTP_200_OK)
+    try:
+        connection.ensure_connection()
+        db_status = "connected"
+        code = status.HTTP_200_OK
+        overall = "ok"
+    except DatabaseError:
+        logger.exception("Database health check failed")
+        db_status = "unavailable"
+        code = status.HTTP_503_SERVICE_UNAVAILABLE
+        overall = "degraded"
+    return Response(
+        {"status": overall, "service": "routeguard-api", "database": db_status},
+        status=code,
+    )
 
 
 @api_view(["GET"])

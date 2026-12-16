@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+import logging
 from typing import Optional
 from routing.models import RouteAnalysisRecord
 from routing.services.checkpoints import generate_route_checkpoints
@@ -87,17 +89,29 @@ def run_route_analysis(
 ) -> dict:
     departure_dt = _parse_departure_utc(departure_date, departure_time)
 
-    if origin_coords is not None:
+    if origin_coords is not None and destination_coords is not None:
         origin_loc = GeocodedLocation(
             label=origin,
             lat=origin_coords[0],
             lon=origin_coords[1],
             provider="selected",
         )
-    else:
+        dest_loc = GeocodedLocation(
+            label=destination,
+            lat=destination_coords[0],
+            lon=destination_coords[1],
+            provider="selected",
+        )
+    elif origin_coords is not None:
+        origin_loc = GeocodedLocation(
+            label=origin,
+            lat=origin_coords[0],
+            lon=origin_coords[1],
+            provider="selected",
+        )
+        dest_loc = resolve_us_location(destination)
+    elif destination_coords is not None:
         origin_loc = resolve_us_location(origin)
-
-    if destination_coords is not None:
         dest_loc = GeocodedLocation(
             label=destination,
             lat=destination_coords[0],
@@ -105,7 +119,11 @@ def run_route_analysis(
             provider="selected",
         )
     else:
-        dest_loc = resolve_us_location(destination)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            origin_future = pool.submit(resolve_us_location, origin)
+            dest_future = pool.submit(resolve_us_location, destination)
+            origin_loc = origin_future.result()
+            dest_loc = dest_future.result()
 
     raw_routes = fetch_route_alternatives(
         origin_loc.lat,
@@ -283,15 +301,18 @@ def run_route_analysis(
         route["is_recommended"] = route["id"] == recommended_id
         route["safety_rank"] = rank_lookup.get(route["id"])
 
-    RouteAnalysisRecord.objects.create(
-        origin_query=origin_loc.label[:255],
-        destination_query=dest_loc.label[:255],
-        departure_datetime=departure_dt,
-        load_weight_lb=load_weight_lb,
-        checkpoint_interval_miles=checkpoint_interval_miles,
-        recommended_route_id=recommended_id,
-        no_safe_route=no_safe_route,
-    )
+    try:
+        RouteAnalysisRecord.objects.create(
+            origin_query=origin_loc.label[:255],
+            destination_query=dest_loc.label[:255],
+            departure_datetime=departure_dt,
+            load_weight_lb=load_weight_lb,
+            checkpoint_interval_miles=checkpoint_interval_miles,
+            recommended_route_id=recommended_id,
+            no_safe_route=no_safe_route,
+        )
+    except Exception:
+        logging.getLogger(__name__).warning("Skipping audit record persistence due to database error")
 
     corridor_grid = _build_corridor_timeline(forecasts, departure_dt)
 
